@@ -1,0 +1,66 @@
+name: Publish Pigeon Chess to GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_url:
+        description: "HTTPS URL of the deployed Pigeon Chess Node.js API"
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.PIGEON_BACKEND_URL != '' }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    env:
+      PIGEON_BACKEND_URL: ${{ inputs.backend_url || vars.PIGEON_BACKEND_URL }}
+    steps:
+      - name: Check out site
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build static site
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil
+          from urllib.parse import urlparse
+
+          backend = os.environ.get("PIGEON_BACKEND_URL", "").strip().rstrip("/")
+          parsed = urlparse(backend)
+          if parsed.scheme != "https" or not parsed.netloc:
+              raise SystemExit("PIGEON_BACKEND_URL must be a valid https:// backend URL.")
+
+          shutil.copytree("public", "site", dirs_exist_ok=True)
+          with open("site/backend-config.js", "w", encoding="utf-8") as file:
+              file.write("window.PIGEON_BACKEND_URL = " + json.dumps(backend) + ";\n")
+          open("site/.nojekyll", "w", encoding="utf-8").close()
+          PY
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
