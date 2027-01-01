@@ -6,8 +6,10 @@ The Node.js API and account database are intentionally kept in a separate privat
 
 ## Hosting
 
-GitHub Pages is deployed by the workflow once the HTTPS backend URL is configured as the repository variable PIGEON_BACKEND_URL (or supplied as a workflow dispatch input).
+GitHub Pages serves the static frontend only. It cannot run Node.js, Socket.IO, matchmaking, authentication, or store account data. Public multiplayer requires the separately deployed API and a persistent PostgreSQL database.
 
-The static Pages site cannot run Node.js, Socket.IO, or store account data. Multiplayer, authentication, matchmaking, and chat need the separately hosted API.
+Before publishing, configure the repository variable `PIGEON_BACKEND_URL` with the public HTTPS origin of the API. The Pages workflow also accepts the same value as the `backend_url` input when manually started. The workflow rejects empty, HTTP, localhost, and private-network URLs instead of silently publishing a frontend that cannot connect to its API.
 
-See the private project documentation for the backend deployment and database import process.
+Google sign-in is optional. To enable it, configure the public OAuth Web Client ID in the repository variable `PIGEON_GOOGLE_CLIENT_ID`. Never place a Google client secret, database URL, password, or other private credential in this public repository.
+
+The API backend and account data belong in the separate private repository. Use a supervised cloud deployment with HTTPS and PostgreSQL; do not expose a home PC or router to the public internet.
