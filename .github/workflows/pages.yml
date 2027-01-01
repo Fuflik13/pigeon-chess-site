@@ -7,6 +7,11 @@ on:
       - "public/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+    inputs:
+      backend_url:
+        description: "Public HTTPS origin of the Pigeon Chess API (optional if the repository variable is set)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +28,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    env:
+      PIGEON_BACKEND_URL: ${{ inputs.backend_url || vars.PIGEON_BACKEND_URL }}
+      PIGEON_GOOGLE_CLIENT_ID: ${{ vars.PIGEON_GOOGLE_CLIENT_ID }}
     steps:
       - name: Check out site
         uses: actions/checkout@v4
@@ -31,9 +39,6 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Build static site
-        env:
-          PIGEON_BACKEND_URL: ${{ vars.PIGEON_BACKEND_URL }}
-          PIGEON_GOOGLE_CLIENT_ID: ${{ vars.PIGEON_GOOGLE_CLIENT_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -43,13 +48,47 @@ jobs:
           mkdir -p site
           cp -R public/. site/
           python - <<'PY'
+          import ipaddress
           import json
           import os
           from pathlib import Path
+          from urllib.parse import urlparse
 
           site = Path("site")
-          backend_url = os.environ.get("PIGEON_BACKEND_URL", "").strip()
+          backend_url = os.environ.get("PIGEON_BACKEND_URL", "").strip().rstrip("/")
           google_client_id = os.environ.get("PIGEON_GOOGLE_CLIENT_ID", "").strip()
+
+          if not backend_url:
+              raise SystemExit(
+                  "PIGEON_BACKEND_URL is required. Set the repository variable or "
+                  "provide the backend_url workflow-dispatch input. Pages is only a "
+                  "static frontend and cannot provide matchmaking, accounts, or chat."
+              )
+
+          parsed = urlparse(backend_url)
+          if (
+              parsed.scheme != "https"
+              or not parsed.hostname
+              or parsed.username
+              or parsed.password
+              or parsed.path not in ("", "/")
+              or parsed.query
+              or parsed.fragment
+          ):
+              raise SystemExit(
+                  "PIGEON_BACKEND_URL must be an HTTPS origin only, without credentials, "
+                  "path, query, or fragment."
+              )
+
+          host = parsed.hostname.rstrip(".").lower()
+          try:
+              address = ipaddress.ip_address(host)
+          except ValueError:
+              if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+                  raise SystemExit("Local and private-network hostnames cannot be used as the public API.")
+          else:
+              if not address.is_global:
+                  raise SystemExit("A private, loopback, or non-public IP cannot be used as the public API.")
 
           (site / "backend-config.js").write_text(
               "window.PIGEON_BACKEND_URL = window.PIGEON_BACKEND_URL || "
