@@ -1,0 +1,74 @@
+name: Publish Pigeon Chess to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out site
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build static site
+        env:
+          PIGEON_BACKEND_URL: ${{ vars.PIGEON_BACKEND_URL }}
+          PIGEON_GOOGLE_CLIENT_ID: ${{ vars.PIGEON_GOOGLE_CLIENT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f public/index.html
+          test -f public/backend-config.js
+          test -f public/runtime-config.js
+          mkdir -p site
+          cp -R public/. site/
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          site = Path("site")
+          backend_url = os.environ.get("PIGEON_BACKEND_URL", "").strip()
+          google_client_id = os.environ.get("PIGEON_GOOGLE_CLIENT_ID", "").strip()
+
+          (site / "backend-config.js").write_text(
+              "window.PIGEON_BACKEND_URL = window.PIGEON_BACKEND_URL || "
+              + json.dumps(backend_url) + ";\n",
+              encoding="utf-8"
+          )
+          (site / "runtime-config.js").write_text(
+              "window.PIGEON_GOOGLE_CLIENT_ID = window.PIGEON_GOOGLE_CLIENT_ID || "
+              + json.dumps(google_client_id) + ";\n",
+              encoding="utf-8"
+          )
+          PY
+          touch site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
