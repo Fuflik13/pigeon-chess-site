@@ -20,6 +20,11 @@
 </head>
 <body>
 
+<div id="server-status-banner" class="server-status-banner" role="status" hidden>
+    <strong>Игровой сервер не подключён</strong>
+    <span>Сайт открыт, но вход в аккаунт, список игроков и матчи станут доступны после подключения серверной части.</span>
+</div>
+
 <div class="app-shell" id="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-logo" onclick="showView('lobby')">
@@ -713,7 +718,21 @@
         if (activeBannerIndex >= 0 && funBanners[activeBannerIndex]) funBanners[activeBannerIndex].action();
     }
 
-    const socket = io(window.PIGEON_BACKEND_URL || undefined, { reconnection: true, timeout: 12000 });
+    const backendUrl = String(window.PIGEON_BACKEND_URL || '').trim();
+    const backendReady = /^https:\/\//i.test(backendUrl);
+    const socket = io(backendReady ? backendUrl : undefined, {
+        reconnection: backendReady,
+        timeout: 12000,
+        autoConnect: backendReady
+    });
+    const serverStatusBanner = document.getElementById('server-status-banner');
+    if (!backendReady && serverStatusBanner) serverStatusBanner.hidden = false;
+    socket.on('connect_error', () => {
+        if (serverStatusBanner) serverStatusBanner.hidden = false;
+    });
+    socket.on('connect', () => {
+        if (serverStatusBanner) serverStatusBanner.hidden = true;
+    });
     let currentUser = null;
     let isReg = false;
     let board = null;
